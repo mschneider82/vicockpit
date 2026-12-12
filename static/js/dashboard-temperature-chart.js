@@ -127,7 +127,7 @@ const CHART_FIELDS = {
     'return_temp': { label: 'Gemeinsamer Rücklauf', name: 'Gemeins. RL', axis: 0, color: 3, unit: '°C' },
 
     // DEPRECATED: Legacy fields (kept for backward compatibility)
-    'supply_temp': { label: 'Vorlauftemperatur (Legacy)', name: 'Vorlauf (L)', axis: 0, color: 2, dash: 'dashed', faded: true, unit: '°C' },
+    'supply_temp': { label: 'Leistung (Shelly)', name: 'Leistung (S)', axis: 2, color: 2, dash: 'dashed', unit: 'W' },
     'primary_supply_temp': { label: 'Vorlauf IDU (Legacy)', name: 'Vorlauf IDU (L)', axis: 0, color: 2, dash: 'dashdot', faded: true, unit: '°C' },
     'secondary_supply_temp': { label: 'Sekundär-Vorlauf ODU (Legacy)', name: 'Sek.-Vorlauf ODU (L)', axis: 0, color: 8, dash: 'longdash', faded: true, unit: '°C' },
     'primary_return_temp': { label: 'Primär-Rücklauf (Legacy)', name: 'Primär-RL (L)', axis: 0, color: 3, dash: 'dashdot', faded: true, unit: '°C' },
@@ -190,7 +190,7 @@ const CHART_FIELDS = {
 const CHART_CATEGORIES = {
     'Temperaturen': ['outside_temp', 'calculated_outside_temp', 'dhw_temp', 'dhw_cylinder_middle_temp', 'boiler_temp',
                     'buffer_temp', 'buffer_temp_top', 'secondary_heat_generator_temperature_current'],
-    'Kreise': ['supply_temp', 'return_temp',
+    'Kreise': [ 'return_temp',
                'hp_primary_circuit_supply_temp', 'hp_secondary_circuit_supply_temp',
                'heating_circuit_0_supply_temp', 'heating_circuit_0_supply_temp_target',
                'heating_circuit_1_supply_temp', 'heating_circuit_1_supply_temp_target',
@@ -201,7 +201,7 @@ const CHART_CATEGORIES = {
                'primary_supply_temp', 'secondary_supply_temp', 'primary_return_temp', 'secondary_return_temp'],
     'Kompressor': ['compressor_active', 'compressor_speed', 'compressor_speed_setpoint', 'compressor_current', 'compressor_pressure',
                   'compressor_oil_temp', 'compressor_motor_temp', 'compressor_inlet_temp', 'compressor_outlet_temp',
-                  'compressor_hours', 'compressor_starts', 'compressor_power', 'fan_0_speed', 'fan_1_speed'],
+                  'compressor_hours', 'compressor_starts', 'compressor_power', 'supply_temp', 'fan_0_speed', 'fan_1_speed'],
     'Info': ['circulation_pump_active', 'heating_circuit_1_pump_active', 'heating_circuit_2_pump_active',
              'heating_circuit_3_pump_active', 'dhw_pump_active', 'internal_pump_active',
              'internal_pump_target', 'internal_pump_current',
