@@ -8,6 +8,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+//RS
+ "math"
+//RS
 )
 
 var (
@@ -26,7 +29,26 @@ var (
 	apiCalls24Hr  []time.Time // Track calls in 24-hour window
 	apiLimit10Min = 110       // Conservative limit (120 - buffer)
 	apiLimit24Hr  = 1400      // Conservative limit (1450 - buffer)
+//RS
+	wp_old	float64	= 0.0	// WP Power previous snapshot
+	wr_cnt	int		= 0		// snapshots requested
+	last_minute int			// minute of previous snapshot
+
+//RS
 )
+
+//RS
+const (
+	WP_Power_Idle =	35.0	  	// WP is in idle
+	WP_Power_Start =	45.0  	// WP from idle to start
+	WP_Power_High =	1500.0		// WP high power
+	WP_Power_Low =	500.0			// WP running
+	WP_Power_Change = 120.0		// WP modulation power change
+	WP_Power_Change_min = 80.0	// WP power change
+
+	shelly_ip = "192.168.178.12"
+)
+//RS
 
 func shouldCollectTemperatureDevice(device GatewayDevice) bool {
 	if device.DeviceType == "heating" {
@@ -82,6 +104,10 @@ func StartTemperatureScheduler() error {
 	now := time.Now()
 	nextMinute := now.Truncate(time.Minute).Add(time.Minute)
 
+//RS
+	// preset parameter
+	last_minute = now.Minute()
+//RS
 	// Find next minute that aligns with sample interval
 	// For example, with 3-minute interval: 0, 3, 6, 9, 12, etc.
 	minute := nextMinute.Minute()
@@ -235,11 +261,75 @@ func temperatureLoggingJob() {
 
 			// Process each gateway and device
 			for _, gateway := range installation.Gateways {
+//RS
+	// grab WP Power from Shelly 3EM once per gateway
+
+	WP_Pwr, err := fetchTotalPowerFromShelly(shelly_ip)
+	if err != nil {
+		log.Printf("Shelly failed: %v", err)
+		continue
+	}
+	if (wp_old == 0.0) { 	// the very first start
+		wp_old = WP_Pwr
+		wr_cnt = 1
+	}
+
+	wp_pwr_diff := WP_Pwr - wp_old		// WP power change
+	wp_pwr_chg := math.Abs(wp_pwr_diff)
+
+	tm := time.Now()
+	minut := tm.Minute()
+	if(WP_Pwr > WP_Power_High){			//above xxxW (1500)
+		if((minut % 2)==0){				// at least every two minutes
+			wr_cnt = 1
+		}
+		if(wp_pwr_chg > WP_Power_Change_min) { // minimal WP power change
+			wr_cnt = 2
+		}
+
+	} else {
+		if(WP_Pwr > WP_Power_Low){	// > yyyW, every 5 Minutes
+			if((minut % 5)==0){
+				wr_cnt = 1
+			}
+		} else {					// below yyyW every 10 minutes
+			if((minut % 10)==0){
+				wr_cnt = 1
+			}
+		}
+	}
+
+	if(wp_pwr_chg > WP_Power_Change) {		// any WP power change
+		wr_cnt=2
+	}
+	if((wp_old < WP_Power_Idle) && (WP_Pwr > WP_Power_Start)){	// when  WP starts from off
+		wr_cnt=4
+	}
+
+	if (wr_cnt > 0){	// need to do a snapshot ?
+	wr_cnt --
+
+		// interval between snapshots
+		sampleInterval := minut - last_minute
+		if ( sampleInterval < 0){  //  check hourly minute wrap around
+			sampleInterval +=60
+		}
+
+		//log.Println(" Grab a snapshot: ", WP_Pwr, wp_old, wr_cnt, sampleInterval)
+		if(settings.SampleInterval > sampleInterval) {
+			log.Printf("!!!    Need to set Sample Intervall Setting!                !!!")
+		}
+
+		// save minute and Power last snapshot taken
+		last_minute = minut
+		wp_old = WP_Pwr
+//RS
+
 				for _, device := range gateway.Devices {
 					if !shouldCollectTemperatureDevice(device) {
 						continue
-					}
-
+					}																						
+							
 					// Check rate limit again
 					if !checkAPIRateLimit() {
 						log.Println("API rate limit reached during device processing, stopping to avoid hitting Viessmann API limits")
@@ -254,27 +344,37 @@ func temperatureLoggingJob() {
 					}
 
 					// Extract temperature snapshot from features
-					snapshot := extractTemperatureSnapshot(features, installationID, gateway.Serial, device.DeviceID, account)
+//RS
+					snapshot := extractTemperatureSnapshot(features, installationID, gateway.Serial, device.DeviceID, account, sampleInterval)
+//RS
 					if snapshot == nil {
 						log.Printf("No data extracted for installation %s", installationID)
 						continue
 					}
 
 					// Set the sample interval for this snapshot
-					snapshot.SampleInterval = settings.SampleInterval
+//RS individual interval
+					//snapshot.SampleInterval = settings.SampleInterval
+//RS
 
+//RS
+		snapshot.SupplyTemp = &WP_Pwr
+//RS
 					// Save to database
 					err = SaveTemperatureSnapshot(snapshot)
 					if err != nil {
 						log.Printf("Error saving temperature snapshot: %v", err)
 						continue
 					}
-
+					
 					snapshotCount++
 					log.Printf("Saved temperature snapshot for installation %s, device %s (account: %s)", installationID, device.DeviceID, account.Name)
 				}
 			}
 		}
+//RS
+	}
+//RS
 	}
 
 cleanup:
@@ -391,7 +491,9 @@ func getAPIUsage() (int, int) {
 }
 
 // extractTemperatureSnapshot extracts all relevant data from device features
-func extractTemperatureSnapshot(features *DeviceFeatures, installationID, gatewayID, deviceID string, account *Account) *TemperatureSnapshot {
+//RS
+func extractTemperatureSnapshot(features *DeviceFeatures, installationID, gatewayID, deviceID string, account *Account, sampleInterval int ) *TemperatureSnapshot {
+//RS
 	if features == nil || len(features.RawFeatures) == 0 {
 		return nil
 	}
@@ -417,7 +519,9 @@ func extractTemperatureSnapshot(features *DeviceFeatures, installationID, gatewa
 	}
 
 	// Calculate derived values
-	calculateDerivedValues(snapshot, fallbacks)
+//RS
+	calculateDerivedValues(snapshot, sampleInterval, fallbacks)
+//RS
 
 	return snapshot
 }
@@ -658,10 +762,12 @@ func extractFeatureIntoSnapshot(feature Feature, snapshot *TemperatureSnapshot, 
 		}
 
 	// Operating state
-
+//RS
+//remove, will not be used because string content
 	// String position, e.g. "climateCircuitOne", "domesticHotWater", "climatCircuitTwoDefrost" (stored only, not charted)
-	case "heating.valves.fourThreeWay.position":
-		snapshot.FourWayValve = getStringValue(feature.Properties)
+	//case "heating.valves.fourThreeWay.position": //heating.compressors.0.refrigerant.fourWayValve":
+	//	snapshot.FourWayValve = getStringValue(feature.Properties)
+//RS
 	case "heating.burners.0.modulation":
 		snapshot.BurnerModulation = getFloatValue(feature.Properties)
 
@@ -893,7 +999,10 @@ func getPumpStatus(properties map[string]interface{}) *bool {
 
 // calculateDerivedValues computes thermal power from flow and temperature
 // Uses the same logic as the dashboard for consistency
-func calculateDerivedValues(snapshot *TemperatureSnapshot, fallbacks *powerFallbacks) {
+//RS
+//func calculateDerivedValues(snapshot *TemperatureSnapshot, fallbacks *powerFallbacks) {
+func calculateDerivedValues(snapshot *TemperatureSnapshot, sampleInterval int, fallbacks *powerFallbacks) {
+//RS
 	// Get device settings to determine which temperatures to use
 	hasHotWaterBuffer := true // Default to true (use secondary circuit)
 	deviceKey := fmt.Sprintf("%s_%s", snapshot.InstallationID, snapshot.DeviceID)
@@ -902,6 +1011,10 @@ func calculateDerivedValues(snapshot *TemperatureSnapshot, fallbacks *powerFallb
 		hasHotWaterBuffer = *settings.HasHotWaterBuffer
 	}
 
+//RS
+	// Set the sample interval for this snapshot
+	snapshot.SampleInterval = sampleInterval
+//RS	
 	var supplyTemp, returnTemp *float64
 	deltaT := 0.0
 
