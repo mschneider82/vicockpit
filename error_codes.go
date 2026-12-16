@@ -4,6 +4,9 @@ import "strings"
 
 // Status codes (S-codes) - typically operational states
 var statusCodes = map[string]string{
+	// Set at power-up, stays in device.messages.status.raw (not in the service manual of the 250-AH)
+	"S.1": "Netzspannung eingeschaltet",
+
 	// Heating and Cooling Operations
 	"S.10": "Standby - Bereitschaftsmodus",
 	"S.11": "Kompressor läuft - Heizbetrieb",

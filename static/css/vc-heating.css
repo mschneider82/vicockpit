@@ -141,6 +141,24 @@
 /* Outdoor unit of a monoblock, behind the field of the outdoor air: lighter, so that one stays apart */
 .hz-plant__zone--unit { fill-opacity: 0.55; }
 
+/* Messages of the controller: code in monospace, causes and measures to unfold */
+.hz-message { align-items: flex-start; }
+.hz-message .vc-row__title { white-space: normal; }
+.hz-message__code { font-family: var(--font-mono); font-weight: var(--weight-semibold); }
+.hz-message__text { font-weight: var(--weight-normal); color: var(--color-text); }
+.hz-message__text.is-missing { font-style: italic; color: var(--color-text-faint); }
+
+.hz-message__more { margin-top: var(--space-2); }
+
+.hz-message__more summary {
+    width: max-content;
+    font-size: var(--text-sm);
+    color: var(--color-accent);
+    cursor: pointer;
+}
+
+.hz-message__more[open] summary { margin-bottom: var(--space-3); }
+
 .hz-plant__ground {
     fill: none;
     stroke: var(--color-border);

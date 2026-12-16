@@ -219,7 +219,7 @@
                 meters = renderConsumptionStatistics(keyFeatures);
 
                 // Hybrid Pro Control (hybrid systems) and device information
-                const deviceCards = renderHybridProControlInfo(keyFeatures) + renderGridAndLocks() + renderDeviceInfo(keyFeatures);
+                const deviceCards = renderControllerMessages() + renderHybridProControlInfo(keyFeatures) + renderGridAndLocks() + renderDeviceInfo(keyFeatures);
                 if (deviceCards.trim()) {
                     detailSections.push({ id: 'geraet', label: 'Gerät', title: 'Gerät', body: `<div class="vc-grid">${deviceCards}</div>` });
                 }
@@ -233,6 +233,7 @@
             `;
             contentDiv.innerHTML = sections.map(sectionHtml).join('');
             detailsDiv.innerHTML = detailSections.map(sectionHtml).join('');
+            fillControllerMessages();
 
             // The calculated consumption is rebuilt for every load (renderConsumptionTile below);
             // its place keeps its height meanwhile, so that the page does not jump

@@ -163,6 +163,105 @@
         }
 
         // The operating state at a glance: one lamp per part of the system
+        // --- Messages of the controller (device.messages.<kind>.raw): what it reports right now ---
+
+        const MESSAGE_KINDS = {
+            errors: { label: 'Störung', tone: 'error', rank: 0 },
+            warnings: { label: 'Warnung', tone: 'warn', rank: 1 },
+            service: { label: 'Wartung', tone: 'warn', rank: 2 },
+            info: { label: 'Information', tone: 'info', rank: 3 },
+            status: { label: 'Status', tone: '', rank: 4 },
+        };
+
+        // Active messages of all message features, newest first; null if the device has none of them
+        function controllerMessages() {
+            const raw = window.currentFeaturesData?.rawFeatures || [];
+            const byCode = new Map();
+            let present = false;
+            raw.forEach((feature) => {
+                const match = /^device\.messages\.([a-z]+)\.raw$/.exec(feature.feature);
+                if (!match) return;
+                present = true;
+                const entries = feature.properties?.entries?.value;
+                if (!Array.isArray(entries)) return;
+                entries.forEach((entry) => {
+                    if (!entry || !entry.errorCode) return;
+                    const code = String(entry.errorCode).trim().toUpperCase();
+                    // The letter of the code says more than the list it came in
+                    const kind = code.startsWith('F.') ? 'errors' : code.startsWith('A.') ? 'warnings'
+                        : code.startsWith('P.') ? 'service' : MESSAGE_KINDS[match[1]] ? match[1] : 'info';
+                    const time = entry.timestamp || '';
+                    const known = byCode.get(code);
+                    if (!known || time > known.time) byCode.set(code, { code, kind, time });
+                });
+            });
+            if (!present) return null;
+            // Newest first; faults and warnings stand out by their chip and the lamp at the top
+            return [...byCode.values()].sort((a, b) =>
+                b.time.localeCompare(a.time) || MESSAGE_KINDS[a.kind].rank - MESSAGE_KINDS[b.kind].rank);
+        }
+
+        // The controller stamps its messages with its own clock, but marks the time as UTC ("…Z");
+        // so the time is read as local time of the house (checked 16.12.2026: 08:19Z at 07:27 UTC)
+        function messageSince(time) {
+            const date = new Date(String(time).replace(/(\.\d+)?Z$/, ''));
+            if (isNaN(date)) return '';
+            const opts = { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' };
+            if (date.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
+            return 'seit ' + date.toLocaleString('de-DE', opts);
+        }
+
+        // Card with the active messages; the texts come afterwards from /api/fault-codes (fillControllerMessages)
+        function renderControllerMessages() {
+            const messages = controllerMessages();
+            if (messages === null) return '';
+            const rows = messages.map((msg) => {
+                const kind = MESSAGE_KINDS[msg.kind];
+                const since = msg.time ? messageSince(msg.time) : '';
+                return `
+                    <div class="vc-row hz-message" data-code="${escapeHtml(msg.code)}">
+                        <div class="vc-row__main">
+                            <span class="vc-row__title"><span class="hz-message__code">${escapeHtml(msg.code)}</span> <span class="hz-message__text"></span></span>
+                            <span class="vc-row__sub">${kind.label}${since ? ' · ' + since : ''}</span>
+                        </div>
+                        ${kind.tone === 'error' || kind.tone === 'warn' ? uiChip(kind.label, kind.tone) : ''}
+                    </div>`;
+            }).join('');
+            const body = messages.length
+                ? `<div class="vc-rows hz-messages">${rows}</div>`
+                : '<p class="vc-card__note">Der Regler meldet gerade nichts.</p>';
+            return uiCard('Meldungen des Reglers', body, { icon: 'alert', id: 'controllerMessages', wide: true });
+        }
+
+        // Our description of each code, else the title of the official fault database; there also
+        // behaviour, causes and measures to unfold
+        function fillControllerMessages() {
+            const card = document.getElementById('controllerMessages');
+            const features = window.currentFeaturesData;
+            if (!card || !features) return;
+            const rows = [...card.querySelectorAll('.hz-message')];
+            if (!rows.length) return;
+            const { faultCodes, faultCodeDetail, h } = window.ViCockpit;
+            faultCodes(features.gatewayId, features.deviceId, rows.map((row) => row.dataset.code)).then((data) => {
+                if (!card.isConnected) return;
+                rows.forEach((row) => {
+                    const entry = data.codes[row.dataset.code] || {};
+                    const official = entry.official;
+                    const text = entry.description || (official && official.title) || '';
+                    // Some codes have no text anywhere, e.g. S.1 (not in the service manual of the 250-AH either)
+                    const label = row.querySelector('.hz-message__text');
+                    label.textContent = text || 'ohne Beschreibung';
+                    label.classList.toggle('is-missing', !text);
+                    row.querySelector('.vc-row__title').title = text ? row.dataset.code + ' ' + text : '';
+                    const detail = faultCodeDetail(official);
+                    if (detail) {
+                        row.querySelector('.vc-row__main').append(h('details', { class: 'hz-message__more' },
+                            h('summary', { text: 'Ursache und Abhilfe' }), detail));
+                    }
+                });
+            });
+        }
+
         function renderStatusLamps(kf) {
             const lamps = [];
             const lamp = (label, value, state = '') => lamps.push(`
@@ -218,6 +317,13 @@
             }
             if (grid && grid.externalLock) lamp('Sperre', 'Extern gesperrt', 'warn');
             if (grid && grid.malfunctionLock) lamp('Sperre', 'Störung', 'alarm');
+
+            // Faults and warnings the controller reports right now; the card under Gerät explains them
+            const messages = controllerMessages() || [];
+            const faults = messages.filter((msg) => msg.kind === 'errors');
+            const warnings = messages.filter((msg) => msg.kind === 'warnings' || msg.kind === 'service');
+            if (faults.length) lamp('Störung', faults.map((msg) => msg.code).join(', '), 'alarm');
+            else if (warnings.length) lamp('Warnung', warnings.map((msg) => msg.code).join(', '), 'warn');
 
             return lamps.length ? `<div class="vc-lamps" role="status" aria-label="Betriebszustand">${lamps.join('')}</div>` : '';
         }
