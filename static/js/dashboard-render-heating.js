@@ -227,8 +227,10 @@
                         ${kind.tone === 'error' || kind.tone === 'warn' ? uiChip(kind.label, kind.tone) : ''}
                     </div>`;
             }).join('');
+            // Ended messages are gone from these features; they stay in the event log
             const body = messages.length
-                ? `<div class="vc-rows hz-messages">${rows}</div>`
+                ? `<div class="vc-rows hz-messages">${rows}</div>
+                   <p class="vc-card__note">Nur was gerade ansteht. Beendete Meldungen stehen unter <a href="/events">Ereignisse</a>.</p>`
                 : '<p class="vc-card__note">Der Regler meldet gerade nichts.</p>';
             return uiCard('Meldungen des Reglers', body, { icon: 'alert', id: 'controllerMessages', wide: true });
         }
