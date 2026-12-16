@@ -242,8 +242,12 @@
                                 </div>
                             </div>
                             <p class="st-estimate__note">
-                                Bei einer Erfassung alle <span id="tempEstSampleInterval">5</span> Minuten. Ein Abruf je Anlage und Durchlauf.
+                                Bei einer Erfassung alle <span id="tempEstSampleInterval">5</span> Minuten, ein Abruf je Gerät und Durchlauf
+                                <span id="tempEstScope"></span>. Dazu kommen Ereignisse und Seitenaufrufe.
                                 Die Grenzen stehen unter <a href="#api-kontingent">API-Kontingent</a>.
+                            </p>
+                            <p class="st-estimate__note" id="tempEstTooMuch" hidden>
+                                <strong>Zu viel:</strong> Das ist mehr als das Tageskontingent eines Kontos. Die Aufzeichnung würde vor Ablauf des Tages aussetzen.
                             </p>
                         </div>
 
@@ -289,29 +293,19 @@
                 <span class="vc-section__hint">Abrufe von ViCockpit bei der Viessmann-API</span>
             </div>
             <div class="vc-card">
-                <div class="st-quota">
-                    <div class="st-quota__item">
-                        <div class="vc-readout">
-                            <span class="vc-label">Letzte 10 Minuten</span>
-                            <span class="vc-readout__value">
-                                <span id="tempStatsApiUsage10Min">–</span><span class="vc-readout__unit">von <span id="tempStatsApiLimit10Min">110</span> Abrufen</span>
-                            </span>
-                        </div>
-                        <div class="vc-meter" id="stMeter10Min" data-tone="accent" role="presentation"><span></span></div>
-                    </div>
+                <div class="st-quota" id="stQuota">
                     <div class="st-quota__item">
                         <div class="vc-readout">
                             <span class="vc-label">Letzte 24 Stunden</span>
-                            <span class="vc-readout__value">
-                                <span id="tempStatsApiUsage24Hr">–</span><span class="vc-readout__unit">von <span id="tempStatsApiLimit24Hr">1400</span> Abrufen</span>
-                            </span>
+                            <span class="vc-readout__value">–</span>
                         </div>
-                        <div class="vc-meter" id="stMeter24Hr" data-tone="accent" role="presentation"><span></span></div>
+                        <div class="vc-meter" data-tone="accent" role="presentation"><span></span></div>
                     </div>
                 </div>
                 <p class="vc-card__note">
-                    Viessmann erlaubt 120 Abrufe in 10 Minuten und 1450 in 24 Stunden. ViCockpit bremst sich selbst bei
+                    Viessmann erlaubt je Konto 120 Abrufe in 10 Minuten und 1450 in 24 Stunden. ViCockpit bremst sich je Konto selbst bei
                     <span id="stLimit10MinText">110</span> und <span id="stLimit24HrText">1400</span> Abrufen, damit ein Sicherheitsabstand bleibt.
+                    Andere Programme mit demselben Konto, etwa Home Assistant, zehren vom selben Kontingent; ihre Abrufe sieht ViCockpit nicht.
                 </p>
                 <div class="vc-fields st-fields st-autorefresh">
                     <label class="vc-field">

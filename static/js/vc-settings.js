@@ -629,17 +629,30 @@
         $('tempLogSettings').hidden = !enabled;
     }
 
-    // Assumes one API call per installation and sample
+    // Quota use per account from the last statistics: its name and the devices the recording fetches
+    let quotaAccounts = [];
+    let quotaLimit24Hr = 1400;
+
+    // One API call per recorded device and run. Each account has its own quota, so the estimate is for the
+    // account with the most devices.
     function updateTempApiCallEstimation() {
         const sampleInterval = estimateValue('tempSampleInterval');
-        const callsPerDay = Math.round((24 * 60) / sampleInterval);
+        const busiest = quotaAccounts.reduce((best, account) => (account.devices > best.devices ? account : best),
+            { name: '', devices: 0 });
+        const devices = Math.max(1, busiest.devices);
+        const callsPerDay = Math.round((24 * 60) / sampleInterval * devices);
         const callsPerMonth = Math.round(callsPerDay * 30);
-        const callsPer10Min = Math.round(10 / sampleInterval);
+        const callsPer10Min = Math.round(10 / sampleInterval * devices);
 
         $('tempEstSampleInterval').textContent = number(sampleInterval);
         $('tempEstDailyCalls').textContent = number(callsPerDay);
         $('tempEstMonthlyCalls').textContent = number(callsPerMonth);
         $('tempEst10MinCalls').textContent = number(callsPer10Min);
+        $('tempEstScope').textContent = !busiest.devices ? ''
+            : quotaAccounts.length > 1
+                ? 'für das Konto mit den meisten Geräten (' + busiest.name + ', ' + number(devices) + ' Geräte)'
+                : 'bei ' + number(devices) + (devices === 1 ? ' Gerät' : ' Geräten');
+        $('tempEstTooMuch').hidden = callsPerDay < quotaLimit24Hr;
     }
 
     async function loadTempLogSettings() {
@@ -697,7 +710,7 @@
         }
     }
 
-    // Also delivers the API usage of the whole application
+    // Also delivers the API usage of each account
     async function loadTempLogStats() {
         try {
             const stats = await getJSON('/api/temperature-log/stats', 'Fehler beim Laden der Statistiken');
@@ -726,28 +739,52 @@
     // API quota
     // ------------------------------------------------------------------
 
+    function quotaItem(label, usage, limit) {
+        const share = usage / limit;
+        const item = document.createElement('div');
+        item.className = 'st-quota__item';
+        item.innerHTML = '<div class="vc-readout"><span class="vc-label"></span><span class="vc-readout__value">'
+            + '<span></span><span class="vc-readout__unit"></span></span></div>'
+            + '<div class="vc-meter" role="presentation"><span></span></div>';
+        item.querySelector('.vc-label').textContent = label;
+        item.querySelector('.vc-readout__value > span').textContent = number(usage);
+        item.querySelector('.vc-readout__unit').textContent = 'von ' + number(limit) + ' Abrufen';
+        const meter = item.querySelector('.vc-meter');
+        meter.dataset.tone = share >= 1 ? 'error' : share >= 0.8 ? 'warn' : 'accent';
+        meter.firstElementChild.style.setProperty('--value', Math.min(100, Math.round(share * 100)) + '%');
+        return item;
+    }
+
+    // Viessmann counts per account, so there is a pair of meters for each account
     function renderQuota(stats) {
-        const windows = [
-            { usage: stats.api_usage_10min || 0, limit: stats.api_limit_10min || 110, value: 'tempStatsApiUsage10Min', max: 'tempStatsApiLimit10Min', text: 'stLimit10MinText', meter: 'stMeter10Min' },
-            { usage: stats.api_usage_24hr || 0, limit: stats.api_limit_24hr || 1400, value: 'tempStatsApiUsage24Hr', max: 'tempStatsApiLimit24Hr', text: 'stLimit24HrText', meter: 'stMeter24Hr' },
-        ];
+        const limit10 = stats.api_limit_10min || 110;
+        const limit24 = stats.api_limit_24hr || 1400;
+        const accounts = (stats.api_accounts && stats.api_accounts.length) ? stats.api_accounts
+            : [{ name: '', devices: 0, usage_10min: stats.api_usage_10min || 0, usage_24hr: stats.api_usage_24hr || 0 }];
+        const several = accounts.length > 1;
 
         let worst = 0;
-        windows.forEach((entry) => {
-            const share = entry.usage / entry.limit;
-            worst = Math.max(worst, share);
-            $(entry.value).textContent = number(entry.usage);
-            $(entry.max).textContent = number(entry.limit);
-            $(entry.text).textContent = number(entry.limit);
-
-            const meter = $(entry.meter);
-            meter.dataset.tone = share >= 1 ? 'error' : share >= 0.8 ? 'warn' : 'accent';
-            meter.firstElementChild.style.setProperty('--value', Math.min(100, Math.round(share * 100)) + '%');
+        let busiest = accounts[0];
+        const items = [];
+        accounts.forEach((account) => {
+            const usage10 = account.usage_10min || 0;
+            const usage24 = account.usage_24hr || 0;
+            const prefix = several ? account.name + ' · ' : '';
+            items.push(quotaItem(prefix + (several ? 'letzte 10 Minuten' : 'Letzte 10 Minuten'), usage10, limit10));
+            items.push(quotaItem(prefix + (several ? 'letzte 24 Stunden' : 'Letzte 24 Stunden'), usage24, limit24));
+            worst = Math.max(worst, usage10 / limit10, usage24 / limit24);
+            if (usage24 > (busiest.usage_24hr || 0)) busiest = account;
         });
+        $('stQuota').replaceChildren(...items);
+        $('stLimit10MinText').textContent = number(limit10);
+        $('stLimit24HrText').textContent = number(limit24);
 
-        const day = windows[1];
         setLamp('stLampApi', worst >= 1 ? 'alarm' : worst >= 0.8 ? 'warn' : 'on',
-            number(day.usage) + ' von ' + number(day.limit) + ' in 24 h');
+            number(busiest.usage_24hr || 0) + ' von ' + number(limit24) + ' in 24 h' + (several ? ' (' + busiest.name + ')' : ''));
+
+        quotaAccounts = stats.api_accounts || [];
+        quotaLimit24Hr = limit24;
+        updateTempApiCallEstimation();
     }
 
     // ------------------------------------------------------------------
