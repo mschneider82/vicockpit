@@ -321,6 +321,18 @@
     background: var(--color-surface-sunken);
 }
 
+.ev-detail__main {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    min-width: 0;
+}
+
+.ev-detail__official {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border-subtle);
+}
+
 .ev-detail .vc-kv__row { min-height: 32px; padding: 4px 0; }
 .ev-detail .vc-kv dt { flex: none; }
 .ev-detail .vc-kv dd { min-width: 0; overflow-wrap: anywhere; }

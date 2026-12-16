@@ -541,8 +541,49 @@
         return { touch() { last = Date.now(); } };
     }
 
+    // ------------------------------------------------------------------
+    // Fault codes: our description and the official database of Viessmann (a local copy on the server)
+    // ------------------------------------------------------------------
+
+    const faultCodeRequests = new Map();
+
+    // Resolves with { catalog, codes: { 'F.160': { description, category, severity, official } } };
+    // catalog: ready, pending, not-listed, unknown-device or error
+    function faultCodes(gatewaySerial, deviceId, codes) {
+        const list = [...new Set((codes || []).filter(Boolean).map((code) => String(code).trim().toUpperCase()))].sort();
+        const key = [gatewaySerial || '', deviceId || '0', list.join(',')].join('|');
+        if (!faultCodeRequests.has(key)) {
+            const query = new URLSearchParams({ gatewaySerial: gatewaySerial || '', deviceId: deviceId || '0', codes: list.join(',') });
+            faultCodeRequests.set(key, fetch('/api/fault-codes?' + query)
+                .then((res) => res.json())
+                .then((data) => (data && data.success ? data : { catalog: 'error', codes: {} }))
+                .catch(() => {
+                    faultCodeRequests.delete(key);
+                    return { catalog: 'error', codes: {} };
+                }));
+        }
+        return faultCodeRequests.get(key);
+    }
+
+    // The official entry of a code: behaviour of the system, then each possible cause with its measure
+    function faultCodeDetail(official) {
+        if (!official) return null;
+        const part = (label, text) => (text ? h('div', { class: 'vc-faultcode__part' },
+            h('span', { class: 'vc-label', text: label }),
+            h('p', { class: 'vc-faultcode__text', text })) : null);
+        const causes = official.causes || [];
+        return h('div', { class: 'vc-faultcode' },
+            part('Verhalten der Anlage', official.systemBehaviour),
+            causes.map((cause, i) => h('div', { class: 'vc-faultcode__cause' },
+                part(causes.length > 1 ? 'Mögliche Ursache ' + (i + 1) : 'Ursache', cause.cause),
+                part('Was tun', cause.measure))),
+            h('span', { class: 'vc-faultcode__source', text: 'Aus der Fehlerdatenbank von Viessmann für dieses Gerät' }));
+    }
+
     window.ViCockpit = {
         h,
+        faultCodes,
+        faultCodeDetail,
         spark,
         sparkHistory,
         sparkPoints,

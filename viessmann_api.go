@@ -325,6 +325,8 @@ func parseFeatures(features []Feature, installationID, gatewayID, deviceID strin
 		}
 	}
 
+	// The serial names the product, whose fault codes the official database knows
+	faultCatalogNoteDevice(gatewayID, deviceID, features)
 	return df
 }
 

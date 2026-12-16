@@ -5,7 +5,7 @@
 // and search filter both views; a section zoomed in the timeline narrows the list.
 (function () {
     'use strict';
-    const { h, icon, toast, lampbox, token } = window.ViCockpit;
+    const { h, icon, toast, lampbox, token, faultCodes, faultCodeDetail } = window.ViCockpit;
 
     if (!window.ViCockpit) return;
 
@@ -1368,8 +1368,20 @@
         const device = listedDevice(event);
         const body = event.body && Object.keys(event.body).length ? JSON.stringify(event.body, null, 2) : 'Keine Details verfügbar';
 
+        // Behaviour, causes and measures from the official fault database, if it knows the code for this device
+        const official = event.errorCode ? h('div', { class: 'ev-detail__official', hidden: true }) : null;
+        if (official) {
+            const code = String(event.errorCode).trim().toUpperCase();
+            faultCodes(event.gatewaySerial, event.deviceId, [code]).then((data) => {
+                const detail = faultCodeDetail(data.codes[code] && data.codes[code].official);
+                if (!detail) return;
+                official.append(detail);
+                official.hidden = false;
+            });
+        }
+
         return h('div', { class: 'ev-detail' },
-            h('dl', { class: 'vc-kv' },
+            h('div', { class: 'ev-detail__main' }, h('dl', { class: 'vc-kv' },
                 row('Zeitpunkt', formatTimestamp(event.eventTimestamp || event.createdAt)),
                 row('Ereignistyp', event.eventType, true),
                 row('Feature', event.featureName, true),
@@ -1382,6 +1394,7 @@
                 row('Gateway', event.gatewaySerial || '–', true),
                 house ? row('Haus', [house.name, house.location].filter(Boolean).join(' – ')) : null,
                 event.accountName && event.accountName !== event.accountId ? row('Konto', event.accountName) : null),
+                official),
             h('div', { class: 'ev-detail__side' },
                 h('div', { class: 'vc-label', text: 'Rohdaten' }),
                 h('pre', { class: 'vc-code ev-detail__raw', text: body }),

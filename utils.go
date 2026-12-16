@@ -262,6 +262,15 @@ func processEvent(raw map[string]interface{}) Event {
 			event.Active = &active
 		}
 
+		// A code our table doesn't know and Viessmann sent without text: the local copy of the official
+		// fault database of this product may know it
+		if _, known := knownCodeDescription(event.ErrorCode); event.ErrorCode != "" && !known &&
+			(errorDescription == "" || strings.EqualFold(strings.TrimSpace(errorDescription), strings.TrimSpace(event.ErrorCode))) {
+			if title := officialCodeTitle(event.GatewaySerial, event.DeviceID, event.ErrorCode); title != "" {
+				event.HumanReadable = title
+			}
+		}
+
 		// Handle gateway-online/offline distinction
 		if event.EventType == "gateway-online" {
 			if online, ok := body["online"].(bool); ok && !online {
