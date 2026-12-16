@@ -471,6 +471,10 @@ function renderRefrigerantCircuitVisual(kf, schema) {
     // --- Heat source: outdoor air with fans, or brine ---
     // An air unit without single fans may report the primary circuit instead, likely its fan (#323)
     const primaryFan = v.fan1 === null && v.fan2 === null ? v.primaryPump : null;
+    // Two fans as on the unit (and in ViEventLog): fan 2 on top, fan 1 below; a single fan in the middle
+    const twoFans = v.fan1 !== null && v.fan2 !== null;
+    const fan1Y = twoFans ? 292 : 231;
+    const fan2Y = twoFans ? 170 : 231;
     const arrow = (y) => `M104,${y} H184 M176,${y - 6} L184,${y} L176,${y + 6}`;
 
     // Brine: a ground probe (U tube below the ground line), cold brine going down, warmer brine coming up
@@ -491,10 +495,10 @@ function renderRefrigerantCircuitVisual(kf, schema) {
     ` : `
         ${zone('Außenluft')}
         ${headline(v.outside, 'outside_temp', 'Außentemperatur')}
-        ${v.fan1 !== null ? fanSymbol(64, 170, v.fan1, 'Lüfter 1') : ''}
-        ${v.fan2 !== null ? fanSymbol(64, 292, v.fan2, 'Lüfter 2') : ''}
-        ${spot(64, 214, 'Lüfter 1', amount(v.fan1, '%', 0), { align: 'middle', series: 'fan_0_speed', title: 'Drehzahl Lüfter 1' })}
-        ${spot(64, 336, 'Lüfter 2', amount(v.fan2, '%', 0), { align: 'middle', series: 'fan_1_speed', title: 'Drehzahl Lüfter 2' })}
+        ${v.fan1 !== null ? fanSymbol(64, fan1Y, v.fan1, 'Lüfter 1') : ''}
+        ${v.fan2 !== null ? fanSymbol(64, fan2Y, v.fan2, 'Lüfter 2') : ''}
+        ${spot(64, fan1Y + 44, 'Lüfter 1', amount(v.fan1, '%', 0), { align: 'middle', series: 'fan_0_speed', title: 'Drehzahl Lüfter 1' })}
+        ${spot(64, fan2Y + 44, 'Lüfter 2', amount(v.fan2, '%', 0), { align: 'middle', series: 'fan_1_speed', title: 'Drehzahl Lüfter 2' })}
         ${primaryFan !== null ? fanSymbol(64, 231, primaryFan, 'Primärkreis, vermutlich der Lüfter') : ''}
         ${spot(64, 275, 'Primärkreis', amount(primaryFan, '%', 0), { align: 'middle', series: 'primary_circuit_rotation',
             title: 'Drehzahl Primärkreis (heating.primaryCircuit.sensors.rotation), bei einer Luft-Wärmepumpe vermutlich der Lüfter' })}
