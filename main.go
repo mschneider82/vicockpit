@@ -194,6 +194,7 @@ func main() {
 	http.HandleFunc("/api/devices", devicesHandler)
 	http.HandleFunc("/api/structure", structureHandler)
 	http.HandleFunc("/api/features", featuresHandler)
+	http.HandleFunc("/api/autopilot", autopilotHandler)
 	http.HandleFunc("/api/fault-codes", faultCodesHandler)
 	http.HandleFunc("/api/maintenance", maintenanceHandler)
 
