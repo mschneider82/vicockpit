@@ -212,7 +212,8 @@
 
                 const text = warnings.length === 1 ? '1 Hinweis' : warnings.length + ' Hinweise';
                 notice.dataset.level = warnings.some((warning) => warning.level === 'error') ? 'error' : 'warning';
-                notice.title = text + ' aus Skripten';
+                notice.title = warnings.every((warning) => String(warning.scriptId).startsWith('system:')) ? text
+                    : text + (warnings.some((warning) => String(warning.scriptId).startsWith('system:')) ? ' von Skripten und ViCockpit' : ' aus Skripten');
                 $('vcNoticeText').textContent = text;
             })
             .catch((err) => console.error('Failed to load script warnings:', err));

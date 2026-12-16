@@ -11,6 +11,12 @@
         info: { icon: 'info', label: 'Hinweis' },
     };
     const REFRESH_MS = 60 * 1000;
+    // Notices ViCockpit sets itself, by their owner in place of a script
+    const SYSTEM_SOURCES = { 'system:viessmann-status': 'Statusseite Viessmann' };
+
+    function isSystem(w) {
+        return String(w.scriptId || '').startsWith('system:');
+    }
 
     function el(tag, className, text) {
         const e = document.createElement(tag);
@@ -37,10 +43,15 @@
             const title = el('div', 'sw-title');
             title.appendChild(el('strong', '', level.label));
             const meta = el('span', 'sw-meta');
-            meta.appendChild(document.createTextNode(' · Skript '));
-            const link = el('a', '', w.scriptName || w.scriptId);
-            link.href = '/scripts?id=' + encodeURIComponent(w.scriptId);
-            meta.appendChild(link);
+            if (isSystem(w)) {
+                // Set by ViCockpit itself, e.g. announced maintenance of the Viessmann cloud
+                meta.appendChild(document.createTextNode(' · ' + (SYSTEM_SOURCES[w.scriptId] || 'ViCockpit')));
+            } else {
+                meta.appendChild(document.createTextNode(' · Skript '));
+                const link = el('a', '', w.scriptName || w.scriptId);
+                link.href = '/scripts?id=' + encodeURIComponent(w.scriptId);
+                meta.appendChild(link);
+            }
             meta.appendChild(document.createTextNode(' · seit ' + fmtTime(w.createdAt)));
             title.appendChild(meta);
             body.appendChild(title);
@@ -65,7 +76,9 @@
     function askDismiss(box, w, body, dismiss) {
         if (body.querySelector('.sw-confirm')) return;
         const row = el('div', 'sw-confirm');
-        row.appendChild(el('span', '', 'Ausblenden? Der Hinweis erscheint wieder, wenn das Skript ihn aufhebt und später erneut setzt.'));
+        row.appendChild(el('span', '', isSystem(w)
+            ? 'Ausblenden? Der Hinweis kommt bei dieser Wartung nicht wieder. Ganz abschalten lässt er sich unter Konten & Daten.'
+            : 'Ausblenden? Der Hinweis erscheint wieder, wenn das Skript ihn aufhebt und später erneut setzt.'));
         const yes = el('button', 'vc-btn vc-btn--sm', 'Ausblenden');
         const no = el('button', 'vc-btn vc-btn--ghost vc-btn--sm', 'Abbrechen');
         yes.type = no.type = 'button';

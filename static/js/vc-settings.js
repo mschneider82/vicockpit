@@ -792,6 +792,45 @@
     // ------------------------------------------------------------------
 
     // Reloads what the backend knows. Forms with unsaved changes keep their values.
+    // --- Notices: maintenance of the Viessmann cloud (maintenance.go) ---
+
+    function maintenanceText(data) {
+        if (!data.enabled) return 'Aus. ViCockpit sieht nicht auf der Statusseite nach.';
+        if (data.error) return 'Die Statusseite war zuletzt nicht erreichbar: ' + data.error;
+        if (!data.checkedAt) return 'Noch nicht nachgesehen.';
+        const checked = 'Zuletzt nachgesehen ' + dateTime(data.checkedAt) + '. ';
+        const list = data.maintenances || [];
+        if (!list.length) return checked + 'Keine Wartung angekündigt.';
+        return checked + list.map((m) => (m.running ? 'Läuft gerade: ' : 'Geplant: ') + (m.name || 'Wartung') +
+            ', ' + dateTime(m.from) + (m.until ? ' bis ' + dateTime(m.until) : '')).join(' · ');
+    }
+
+    async function loadMaintenance() {
+        try {
+            const data = await getJSON('/api/maintenance');
+            $('maintenanceNotices').checked = Boolean(data.enabled);
+            $('maintenanceState').textContent = maintenanceText(data);
+        } catch (error) {
+            $('maintenanceState').textContent = 'Stand nicht lesbar: ' + error.message;
+        }
+    }
+
+    async function toggleMaintenance(event) {
+        const input = event.target;
+        input.disabled = true;
+        try {
+            await postJSON('/api/maintenance', { enabled: input.checked });
+            toast(input.checked ? 'Wartungen der Viessmann-Cloud werden angekündigt' : 'Keine Hinweise mehr zu Wartungen der Viessmann-Cloud', 'ok');
+            // The server looks at the status page right away; give it a moment
+            setTimeout(loadMaintenance, 2000);
+        } catch (error) {
+            input.checked = !input.checked;
+            toast('Fehler: ' + error.message, 'error');
+        } finally {
+            input.disabled = false;
+        }
+    }
+
     async function refresh() {
         const button = $('stRefresh');
         button.disabled = true;
@@ -803,6 +842,7 @@
             tempLogChanges.isDirty() ? null : loadTempLogSettings(),
             loadArchiveStats(),
             loadTempLogStats(),
+            loadMaintenance(),
         ]);
         button.disabled = false;
         button.classList.remove('is-busy');
@@ -828,6 +868,8 @@
     $('tempLogEnabled').addEventListener('change', (event) => toggleTempLogSettings(event.target.checked));
     $('tempSampleInterval').addEventListener('input', updateTempApiCallEstimation);
     $('tempLogSettingsForm').addEventListener('submit', saveTempLogSettings);
+
+    $('maintenanceNotices').addEventListener('change', toggleMaintenance);
 
     // Automatic reload of overview and heating: a setting of this browser, the pages read it on every check
     const autoRefresh = $('stAutoRefresh');

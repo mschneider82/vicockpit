@@ -48,6 +48,7 @@
             <a href="#ereignisarchiv">Ereignisarchiv</a>
             <a href="#datenaufzeichnung">Datenaufzeichnung</a>
             <a href="#api-kontingent">API-Kontingent</a>
+            <a href="#hinweise">Hinweise</a>
         </nav>
 
         <!-- Accounts -->
@@ -325,6 +326,25 @@
                         <span class="vc-field__hint">Übersicht und Heizung in diesem Browser. Eine Seite im Hintergrund lädt erst nach, wenn sie wieder sichtbar ist. Die Werte sind bis zu 5 Minuten zwischengespeichert, jedes Neuladen danach kostet einen Abruf pro Gerät.</span>
                     </label>
                 </div>
+            </div>
+        </section>
+
+        <!-- Notices of ViCockpit itself (maintenance.go) -->
+        <section class="vc-section" id="hinweise">
+            <div class="vc-section__head">
+                <h2 class="vc-section__title">Hinweise</h2>
+                <span class="vc-section__hint">Was ViCockpit selbst oben auf den Seiten meldet</span>
+            </div>
+            <div class="vc-card">
+                <label class="vc-switch vc-switch--text st-master">
+                    <input type="checkbox" id="maintenanceNotices">
+                    <span class="vc-switch__track"></span>
+                    <span class="vc-switch__text">
+                        <strong>Wartung der Viessmann-Cloud ankündigen</strong>
+                        <small>Sieht stündlich auf der Statusseite von Viessmann nach und zeigt eine geplante Wartung ab 48 Stunden vorher an. Das kostet keine Abrufe vom Kontingent. Ein Hinweis lässt sich mit dem Kreuz ausblenden.</small>
+                    </span>
+                </label>
+                <p class="vc-card__note" id="maintenanceState">–</p>
             </div>
         </section>
     </main>

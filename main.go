@@ -195,6 +195,7 @@ func main() {
 	http.HandleFunc("/api/structure", structureHandler)
 	http.HandleFunc("/api/features", featuresHandler)
 	http.HandleFunc("/api/fault-codes", faultCodesHandler)
+	http.HandleFunc("/api/maintenance", maintenanceHandler)
 
 	// SmartClimate endpoints
 	http.HandleFunc("/api/smartclimate/devices", smartClimateDevicesHandler)
@@ -295,8 +296,9 @@ func main() {
 		// Keep the weather cache for scripts up to date
 		StartWeatherRefresh(appCtx)
 
-		// Official fault code database per product
+		// Official fault code database per product, and announced maintenance of the Viessmann cloud
 		StartFaultCatalogSync(appCtx)
+		StartMaintenanceWatch(appCtx)
 	}()
 
 	// Get bind address from environment, with backward compatibility for PORT

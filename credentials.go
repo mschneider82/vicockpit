@@ -99,6 +99,34 @@ type AccountStore struct {
 	EventArchiveSettings *EventArchiveSettings `json:"eventArchiveSettings"`      // Global event archive settings
 	AISettings           *AISettings           `json:"aiSettings,omitempty"`      // AI assistant settings (LLM providers, MCP)
 	WeatherSettings      *WeatherSettings      `json:"weatherSettings,omitempty"` // OpenWeatherMap location and API key for scripts
+	NoticeSettings       *NoticeSettings       `json:"noticeSettings,omitempty"`  // Notices ViCockpit sets itself
+}
+
+// NoticeSettings switch notices that ViCockpit sets itself (not scripts)
+type NoticeSettings struct {
+	ViessmannMaintenance *bool `json:"viessmannMaintenance,omitempty"` // Announced maintenance of the Viessmann cloud; nil = on
+}
+
+// maintenanceNoticesEnabled tells whether announced maintenance of the Viessmann cloud is shown (default on)
+func maintenanceNoticesEnabled() bool {
+	store, err := LoadAccounts()
+	if err != nil || store == nil || store.NoticeSettings == nil || store.NoticeSettings.ViessmannMaintenance == nil {
+		return true
+	}
+	return *store.NoticeSettings.ViessmannMaintenance
+}
+
+// setMaintenanceNoticesEnabled switches the notices about maintenance of the Viessmann cloud
+func setMaintenanceNoticesEnabled(enabled bool) error {
+	store, err := LoadAccounts()
+	if err != nil {
+		return err
+	}
+	if store.NoticeSettings == nil {
+		store.NoticeSettings = &NoticeSettings{}
+	}
+	store.NoticeSettings.ViessmannMaintenance = &enabled
+	return SaveAccounts(store)
 }
 
 // SaveCredentials stores credentials using the configured storage backend
