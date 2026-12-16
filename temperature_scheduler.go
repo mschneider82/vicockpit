@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -21,13 +22,6 @@ var (
 	// Job-level mutex to prevent concurrent job execution
 	tempJobMutex   sync.Mutex
 	tempJobRunning bool
-
-	// API Rate Limiting tracking
-	apiCallsMutex sync.Mutex
-	apiCalls10Min []time.Time // Track calls in 10-minute window
-	apiCalls24Hr  []time.Time // Track calls in 24-hour window
-	apiLimit10Min = 110       // Conservative limit (120 - buffer)
-	apiLimit24Hr  = 1400      // Conservative limit (1450 - buffer)
 )
 
 func shouldCollectTemperatureDevice(device GatewayDevice) bool {
@@ -209,7 +203,8 @@ func temperatureLoggingJob() {
 
 	snapshotCount := 0
 
-	// Process each active account
+	// Process each active account; each has its own quota
+accounts:
 	for _, account := range activeAccounts {
 		log.Printf("Collecting temperature data for account: %s (%s)", account.Name, account.Email)
 
@@ -223,9 +218,9 @@ func temperatureLoggingJob() {
 		// Process each installation
 		for _, installationID := range token.InstallationIDs {
 			// Check API rate limits before making calls
-			if !checkAPIRateLimit() {
-				log.Println("API rate limit reached, skipping remaining installations to avoid hitting Viessmann API limits")
-				goto cleanup
+			if !checkAPIRateLimit(installationID) {
+				log.Printf("API rate limit of account %s reached, skipping its remaining installations", account.Name)
+				continue accounts
 			}
 
 			// Fetch installation details to get gateways and devices
@@ -242,15 +237,24 @@ func temperatureLoggingJob() {
 						continue
 					}
 
+					key := installationID + ":" + gateway.Serial + ":" + device.DeviceID
+					if skipFailingDevice(key) {
+						continue
+					}
+
 					// Check rate limit again
-					if !checkAPIRateLimit() {
-						log.Println("API rate limit reached during device processing, stopping to avoid hitting Viessmann API limits")
-						goto cleanup
+					if !checkAPIRateLimit(installationID) {
+						log.Printf("API rate limit of account %s reached, skipping its remaining devices", account.Name)
+						continue accounts
 					}
 
 					saved, err := takeRecordingSnapshot(installationID, gateway.Serial, device.DeviceID, token.AccessToken, account, settings.SampleInterval)
+					var noData noDataError
+					if err == nil || errors.As(err, &noData) {
+						noteDeviceResult(key, err == nil, settings.SampleInterval)
+					}
 					if err != nil {
-						log.Printf("Snapshot for installation %s, device %s: %v", installationID, device.DeviceID, err)
+						log.Printf("Snapshot for installation %s, device %s: %v%s", installationID, device.DeviceID, err, deviceBackoffNote(key))
 						continue
 					}
 					if saved {
@@ -262,7 +266,6 @@ func temperatureLoggingJob() {
 		}
 	}
 
-cleanup:
 	// Cleanup old snapshots based on retention policy
 	err = CleanupOldTemperatureSnapshots(settings.RetentionDays)
 	if err != nil {
@@ -274,9 +277,8 @@ cleanup:
 
 	// Log statistics
 	totalCount, _ := GetTemperatureSnapshotCount()
-	usage10min, usage24hr := getAPIUsage()
-	log.Printf("Temperature logging job completed. Snapshots saved: %d, Total: %d, API usage: %d/10min, %d/24hr",
-		snapshotCount, totalCount, usage10min, usage24hr)
+	log.Printf("Temperature logging job completed. Snapshots saved: %d, Total: %d, API usage: %s",
+		snapshotCount, totalCount, apiUsageSummary())
 }
 
 // snapshotSlot lets only one snapshot be taken at a time, so the recording job and requestSnapshot() of a script
@@ -312,6 +314,13 @@ func snapshotInterval(last, now time.Time, regular int) int {
 	return max(1, min(m, regular))
 }
 
+// noDataError marks a snapshot that failed because the device gave no usable data, as opposed to a busy snapshot
+// slot or an error of the database
+type noDataError struct{ err error }
+
+func (e noDataError) Error() string { return e.err.Error() }
+func (e noDataError) Unwrap() error { return e.err }
+
 // takeRecordingSnapshot takes the regular snapshot of a device. It is skipped (false, nil) if there is one of
 // less than a minute ago, e.g. requested by a script.
 func takeRecordingSnapshot(installationID, gatewayID, deviceID, accessToken string, account *Account, regular int) (bool, error) {
@@ -323,13 +332,13 @@ func takeRecordingSnapshot(installationID, gatewayID, deviceID, accessToken stri
 	if !last.IsZero() && time.Since(last) < scriptSnapshotMinGap {
 		return false, nil
 	}
-	features, err := fetchFeaturesForDeviceWithTracking(installationID, gatewayID, deviceID, accessToken)
+	features, err := fetchFeaturesForRecording(installationID, gatewayID, deviceID, accessToken, regular)
 	if err != nil {
-		return false, fmt.Errorf("fetching features: %w", err)
+		return false, noDataError{fmt.Errorf("fetching features: %w", err)}
 	}
 	snapshot := extractTemperatureSnapshot(features, installationID, gatewayID, deviceID, account)
 	if snapshot == nil {
-		return false, fmt.Errorf("no data extracted")
+		return false, noDataError{errors.New("no data extracted")}
 	}
 	snapshot.SampleInterval = snapshotInterval(last, time.Now(), regular)
 	if err := SaveTemperatureSnapshot(snapshot); err != nil {
@@ -338,103 +347,78 @@ func takeRecordingSnapshot(installationID, gatewayID, deviceID, accessToken stri
 	return true, nil
 }
 
-// fetchFeaturesForDeviceWithTracking wraps fetchFeaturesWithCustomCache with API call tracking
-// Cache duration is based on sample interval (min 1 minute, max 5 minutes)
-func fetchFeaturesForDeviceWithTracking(installationID, gatewayID, deviceID, accessToken string) (*DeviceFeatures, error) {
-	// Get temperature log settings to determine cache duration
-	settings, err := GetTemperatureLogSettings()
-	if err != nil {
-		// Fallback to default 5 minutes on error
-		settings = &TemperatureLogSettings{SampleInterval: 5}
-	}
+// recordingCacheDuration is how old cached features a snapshot may use: half the interval, from 10 seconds to 5
+// minutes. A snapshot can so take over a recent fetch of a page view, but never the features of the previous
+// snapshot. (With the full 5 minutes, at an interval of 5 minutes every second snapshot repeated the one before.)
+func recordingCacheDuration(sampleInterval int) time.Duration {
+	d := time.Duration(sampleInterval) * time.Minute / 2
+	return min(max(d, 10*time.Second), 5*time.Minute)
+}
 
-	// Calculate cache duration: use sample interval if < 5 minutes, otherwise 5 minutes
-	// Subtract 5 seconds to ensure cache expires before next sample (ticker is not exact)
-	cacheDuration := 5 * time.Minute
-	if settings.SampleInterval < 5 {
-		cacheDuration = time.Duration(settings.SampleInterval)*time.Minute - 5*time.Second
-		// Ensure minimum cache duration of 10 seconds
-		if cacheDuration < 10*time.Second {
-			cacheDuration = 10 * time.Second
-		}
-	}
-
-	// Use cached version with custom cache duration
-	// If cache is stale, fetchFeaturesWithCustomCache will make an API call and we track it
+// fetchFeaturesForRecording fetches the features of a device for a snapshot, or takes cached ones of at most
+// recordingCacheDuration. API calls are counted in NewRequest.
+func fetchFeaturesForRecording(installationID, gatewayID, deviceID, accessToken string, sampleInterval int) (*DeviceFeatures, error) {
+	cacheDuration := recordingCacheDuration(sampleInterval)
 	features, err := fetchFeaturesWithCustomCache(installationID, gatewayID, deviceID, accessToken, cacheDuration)
-
-	// Only track API call if cache was stale (indicated by fresh LastUpdate)
-	// if err == nil && time.Since(features.LastUpdate) < 1*time.Second {
-	if err == nil && time.Since(features.LastUpdate) < 2*time.Second {
-		// Cache was just updated, meaning an API call was made
-		// Counted elsewhere
-		// trackAPICall()
+	if err == nil && time.Since(features.LastUpdate) >= cacheDuration {
+		// When the request fails, fetchFeaturesWithCustomCache falls back to older cached features; a snapshot of
+		// them would store old values as new ones
+		return nil, errors.New("request failed, only older cached features")
 	}
-
 	return features, err
 }
 
-// checkAPIRateLimit checks if we're within API rate limits
-func checkAPIRateLimit() bool {
-	apiCallsMutex.Lock()
-	defer apiCallsMutex.Unlock()
+// A device that gives no data, e.g. DEVICE_COMMUNICATION_ERROR on every request, still costs a call of the quota
+// in every run. After failures in a row it is tried only in every 2nd, 4th, 8th … run, but at least once an hour.
+var (
+	deviceFailuresMu sync.Mutex
+	deviceFailures   = map[string]*deviceBackoff{}
+)
 
-	now := time.Now()
-	cutoff10Min := now.Add(-10 * time.Minute)
-	cutoff24Hr := now.Add(-24 * time.Hour)
+type deviceBackoff struct {
+	failures int // runs in a row without data
+	skip     int // runs still to leave out
+}
 
-	// Clean up old entries
-	apiCalls10Min = filterCallsSince(apiCalls10Min, cutoff10Min)
-	apiCalls24Hr = filterCallsSince(apiCalls24Hr, cutoff24Hr)
-
-	// Check limits
-	if len(apiCalls10Min) >= apiLimit10Min {
-		log.Printf("WARNING: API rate limit reached (10-minute window): %d/%d", len(apiCalls10Min), apiLimit10Min)
+// skipFailingDevice reports whether this run leaves the device out, and counts the runs to leave out down
+func skipFailingDevice(key string) bool {
+	deviceFailuresMu.Lock()
+	defer deviceFailuresMu.Unlock()
+	b := deviceFailures[key]
+	if b == nil || b.skip == 0 {
 		return false
 	}
-
-	if len(apiCalls24Hr) >= apiLimit24Hr {
-		log.Printf("WARNING: API rate limit reached (24-hour window): %d/%d", len(apiCalls24Hr), apiLimit24Hr)
-		return false
-	}
-
+	b.skip--
 	return true
 }
 
-// trackAPICall records an API call for rate limiting
-func trackAPICall() {
-	apiCallsMutex.Lock()
-	defer apiCallsMutex.Unlock()
-
-	now := time.Now()
-	apiCalls10Min = append(apiCalls10Min, now)
-	apiCalls24Hr = append(apiCalls24Hr, now)
-}
-
-// filterCallsSince returns calls that occurred after the given time
-func filterCallsSince(calls []time.Time, since time.Time) []time.Time {
-	filtered := make([]time.Time, 0)
-	for _, t := range calls {
-		if t.After(since) {
-			filtered = append(filtered, t)
-		}
+// noteDeviceResult records whether the device gave data. After n failures in a row the next 2^(n-1)-1 runs leave
+// it out, at most as many as make an hour.
+func noteDeviceResult(key string, ok bool, sampleInterval int) {
+	deviceFailuresMu.Lock()
+	defer deviceFailuresMu.Unlock()
+	if ok {
+		delete(deviceFailures, key)
+		return
 	}
-	return filtered
+	b := deviceFailures[key]
+	if b == nil {
+		b = &deviceBackoff{}
+		deviceFailures[key] = b
+	}
+	b.failures++
+	runsPerHour := max(1, 60/max(1, sampleInterval))
+	b.skip = min(1<<min(b.failures-1, 10), runsPerHour) - 1
 }
 
-// getAPIUsage returns current API usage counts
-func getAPIUsage() (int, int) {
-	apiCallsMutex.Lock()
-	defer apiCallsMutex.Unlock()
-
-	now := time.Now()
-	cutoff10Min := now.Add(-10 * time.Minute)
-	cutoff24Hr := now.Add(-24 * time.Hour)
-
-	apiCalls10Min = filterCallsSince(apiCalls10Min, cutoff10Min)
-	apiCalls24Hr = filterCallsSince(apiCalls24Hr, cutoff24Hr)
-
-	return len(apiCalls10Min), len(apiCalls24Hr)
+// deviceBackoffNote tells in the log how many runs leave the device out next
+func deviceBackoffNote(key string) string {
+	deviceFailuresMu.Lock()
+	defer deviceFailuresMu.Unlock()
+	if b := deviceFailures[key]; b != nil && b.skip > 0 {
+		return fmt.Sprintf(" (%d failures in a row, leaving it out in the next %d runs)", b.failures, b.skip)
+	}
+	return ""
 }
 
 // extractTemperatureSnapshot extracts all relevant data from device features
@@ -1100,9 +1084,4 @@ func IsTemperatureSchedulerRunning() bool {
 	tempSchedulerMutex.Lock()
 	defer tempSchedulerMutex.Unlock()
 	return tempSchedulerRunning
-}
-
-// GetAPIRateLimits returns current limits
-func GetAPIRateLimits() (int, int) {
-	return apiLimit10Min, apiLimit24Hr
 }

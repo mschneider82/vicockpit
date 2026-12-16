@@ -324,7 +324,7 @@ func (rc *scriptRun) requestSnapshot(args []any) (any, error) {
 		a.Status, a.Detail = "dry-run", "würde eine Aufnahme speichern"
 		return true, nil
 	}
-	if !checkAPIRateLimit() {
+	if !checkAPIRateLimit(d.InstallationID) {
 		a.Status, a.Detail = "error", "API-Limit erreicht, keine Aufnahme"
 		return false, nil
 	}

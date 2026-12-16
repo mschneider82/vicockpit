@@ -106,6 +106,14 @@ func handleTemperatureLogStats(w http.ResponseWriter, r *http.Request) {
 
 	usage10min, usage24hr := getAPIUsage()
 	limit10min, limit24hr := GetAPIRateLimits()
+	accounts := accountsAPIUsage()
+	if len(accounts) > 0 {
+		usage10min, usage24hr = 0, 0
+		for _, a := range accounts {
+			usage10min = max(usage10min, a.Usage10Min)
+			usage24hr = max(usage24hr, a.Usage24Hr)
+		}
+	}
 
 	stats := TemperatureLogStatsResponse{
 		Enabled:          settings.Enabled,
@@ -118,6 +126,7 @@ func handleTemperatureLogStats(w http.ResponseWriter, r *http.Request) {
 		APIUsage24Hr:     usage24hr,
 		APILimit10Min:    limit10min,
 		APILimit24Hr:     limit24hr,
+		APIAccounts:      accounts,
 	}
 
 	w.Header().Set("Content-Type", "application/json")

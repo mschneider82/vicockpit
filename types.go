@@ -477,6 +477,8 @@ type TemperatureLogStatsResponse struct {
 	APIUsage24Hr     int    `json:"api_usage_24hr"`
 	APILimit10Min    int    `json:"api_limit_10min"`
 	APILimit24Hr     int    `json:"api_limit_24hr"`
+	// Each account has its own quota; APIUsage10Min and APIUsage24Hr are then those of the busiest account
+	APIAccounts []APIAccountUsage `json:"api_accounts,omitempty"`
 }
 
 // ConsumptionStats represents aggregated consumption statistics for a time period
