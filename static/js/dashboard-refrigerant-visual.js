@@ -4,13 +4,6 @@
 // renderPlantDiagram (dashboard-render-heating.js); the type comes from the device settings or is
 // detected (plantSchemaFor).
 
-// Water density by temperature (kg/m³), used for the thermal power from the volume flow.
-// Linear approximation ρ(T) ≈ 1000 - 0.3 × T. Deliberately kept: it has always been the one in effect
-// (an exact DIN table in dashboard-core.js was overridden by it and has been removed).
-function getWaterDensity(tempC) {
-    return window.ViCockpit.waterDensity(tempC);
-}
-
 // Diagram types; the keys are stored in the device settings (plantSchema, handlers_devices.go)
 const PLANT_SCHEMAS = {
     'air': 'Luft/Wasser-Wärmepumpe',
@@ -221,7 +214,6 @@ function renderRefrigerantCircuitVisual(kf, schema) {
 
     // Device settings: buffer present, speed range, power correction
     const settings = plantDeviceSettings();
-    const hasHotWaterBuffer = settings.hasHotWaterBuffer != null ? settings.hasHotWaterBuffer : true;
     const correctionFactor = settings.powerCorrectionFactor || 1.0;
     if (!schema) schema = plantSchemaFor(kf, settings).schema || 'air';
 
@@ -318,16 +310,12 @@ function renderRefrigerantCircuitVisual(kf, schema) {
         }
     }
 
-    // Thermal power as on the power tile
-    let thermalKW = null;
-    if (kf.volumetricFlow?.value && typeof calculateSpreizung === 'function') {
-        const spread = calculateSpreizung(kf, hasHotWaterBuffer);
-        if (spread.isValid) {
-            const massFlow = getWaterDensity(spread.supplyTemp) * (kf.volumetricFlow.value / 3600000);
-            thermalKW = massFlow * 4180 * spread.spreizung / 1000;
-        }
-    }
-    const electricW = v.power !== null ? v.power * correctionFactor : null;
+    // Thermal power and COP from the power tile (vc-power.js), so both show the same values; the
+    // electrical power of the compressor also while the tile has none (no valid spread)
+    const tile = window.ViCockpit?.heatPumpPower ? window.ViCockpit.heatPumpPower(kf, settings) : {};
+    const thermalKW = typeof tile.thermalW === 'number' ? tile.thermalW / 1000 : null;
+    const electricW = typeof tile.electricalW === 'number' ? tile.electricalW : (v.power !== null ? v.power * correctionFactor : null);
+    const cop = typeof tile.cop === 'number' ? tile.cop : null;
 
     // Finned coil (air evaporator): thin fins, the refrigerant tube winding through them from the
     // inlet at the top (y 100) to the outlet at the bottom (y 340), both on the right-hand side
@@ -386,6 +374,8 @@ function renderRefrigerantCircuitVisual(kf, schema) {
     // The liquid goes from the condenser over valve 1 through the exchanger and over valve 2, which expands
     // it, to the evaporator; the suction gas from the four-way valve takes up heat in the exchanger on its
     // way to the compressor. The economizer temperature of the API is the liquid at the exchanger.
+    // The suction gas of the API is measured at the compressor inlet, so after the exchanger: its value
+    // stands at the short pipe from the exchanger down to the compressor.
     // Only by the model name: the 250-SH (R32 split) may report the same product family but has another circuit (#322)
     const innerExchanger = /^Vitocal25\dA/i.test(plantVariant() || '');
     // Economizer with injection: if its sensor reports a value, or valve 2 is reported and the economizer
@@ -450,10 +440,8 @@ function renderRefrigerantCircuitVisual(kf, schema) {
             series: 'compressor_speed',
             title: 'Drehzahl Verdichter' + (speedShare !== null ? ' und Anteil am Drehzahlbereich' : '') }) : ''}
         ${v.oil !== null ? `<text class="hz-plant__label" x="500" y="274"><title>Öltemperatur Verdichter</title>Öl ${fmt(v.oil)} °C</text>` : ''}
-        ${spot(innerExchanger ? 500 : 420, innerExchanger ? 182 : 232, 'Strom', electricW === null ? null : (electricW < 1000 ? amount(electricW, 'W', 0) : amount(electricW / 1000, 'kW', 2)), {
-            align: innerExchanger ? 'start' : 'end', series: 'compressor_power', title: 'Elektrische Leistung Verdichter' + (correctionFactor !== 1 ? ', korrigiert' : '') })}
-        ${spot(innerExchanger ? 400 : 440, innerExchanger ? 262 : 296, 'Sauggas', join(amount(v.suction ?? v.suctionLine, '°C'), amount(v.suctionPressure ?? v.suctionLinePressure, 'bar', 2)), {
-            align: 'end', series: v.suction !== null ? 'compressor_inlet_temp' : '', title: 'Sauggas am Verdichtereintritt: Temperatur und Druck' })}
+        ${spot(innerExchanger ? 500 : 440, innerExchanger ? 182 : 296, 'Sauggas', join(amount(v.suction ?? v.suctionLine, '°C'), amount(v.suctionPressure ?? v.suctionLinePressure, 'bar', 2)), {
+            align: innerExchanger ? 'start' : 'end', series: v.suction !== null ? 'compressor_inlet_temp' : '', title: 'Sauggas am Verdichtereintritt: Temperatur und Druck' })}
         ${spot(480, 296, 'Heißgas', join(amount(v.hotGas ?? v.hotGasLine, '°C'), amount(v.hotGasPressure, 'bar', 2)), {
             series: v.hotGas !== null ? 'compressor_outlet_temp' : '', title: 'Heißgas am Verdichteraustritt: Temperatur und Druck' })}
         ${v.suction !== null && (v.suctionLine !== null || (v.suctionPressure !== null && v.suctionLinePressure !== null))
@@ -467,7 +455,11 @@ function renderRefrigerantCircuitVisual(kf, schema) {
             ? spot(254, 140, 'Am Verdampfer', amount(v.evaporation, '°C'), { title: 'Temperatur am Verdampfer, Flüssigkeitsseite. Sie liegt über der Sauggastemperatur, ist also nicht die Verdampfungstemperatur' })
             : spot(254, 140, 'Verdampfung', amount(v.evaporation, '°C'), { title: 'Verdampfungstemperatur (Flüssigkeit im Verdampfer)' })}
         ${spot(254, 232, 'Überhitzung', amount(v.overheat, 'K'), { title: 'Überhitzung am Verdampferaustritt' })}
-        ${spot(726, 232, 'Wärme', amount(thermalKW, 'kW', 2), { align: 'end', series: 'thermal_power', title: 'Thermische Leistung, berechnet' })}`;
+        ${spot(726, 226, 'Wärme', amount(thermalKW, 'kW', 2), { align: 'end', series: 'thermal_power', title: 'Thermische Leistung, berechnet' })}
+        ${spot(726, thermalKW === null ? 226 : 264, 'Strom', electricW === null ? null : (electricW < 1000 ? amount(electricW, 'W', 0) : amount(electricW / 1000, 'kW', 2)), {
+            align: 'end', series: 'compressor_power', title: 'Elektrische Leistung Verdichter' + (correctionFactor !== 1 ? `, korrigiert mit Faktor ${fmt(correctionFactor, 2)}` : '') })}
+        ${spot(726, 302, 'COP', cop === null ? null : amount(cop, '', 2), {
+            align: 'end', series: 'cop', title: 'Momentane Arbeitszahl (COP): Wärme geteilt durch Strom' + (correctionFactor !== 1 ? `, Strom korrigiert mit Faktor ${fmt(correctionFactor, 2)}` : '') })}`;
 
     // Monoblock: a field behind fans, evaporator and the whole refrigerant circuit up to the condenser
     // marks the outdoor unit; the water side right of it is in the house
