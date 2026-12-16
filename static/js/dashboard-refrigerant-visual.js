@@ -425,13 +425,13 @@ function renderRefrigerantCircuitVisual(kf, schema) {
             ${spot(666, 142, 'Einspritzung', amount(v.valve2, '%', 0), { title: 'Öffnung Expansionsventil 2 (Einspritzung)' })}
         ` : ''}
         ${brine ? plates(200, 80, 40, 280) : finnedCoil(200, 80, 40, 280, ref('cold', 'hot'), running, defrost)}
-        ${caption(220, 'Verdampfer')}
+        ${caption(200, 'Verdampfer', 388, 'start')}
         <g><title>${running && defrost
             ? 'Verflüssiger (Plattenwärmeübertrager), beim Abtauen umgekehrt: das Kältemittel nimmt hier Wärme aus dem Heizwasser auf'
             : 'Verflüssiger (Plattenwärmeübertrager): das Kältemittel gibt hier seine Wärme ans Heizwasser ab und wird dabei flüssig'}</title>
             ${plates(740, 80, 40, 280)}
         </g>
-        ${caption(760, 'Verflüssiger')}
+        ${caption(780, 'Verflüssiger', 388, 'end')}
         <g class="hz-plant__compressor${running ? ' is-running' : ''}">
             <title>Verdichter ${running ? 'läuft' : 'steht'}</title>
             <circle class="hz-plant__part" cx="460" cy="250" r="28"/>
@@ -442,8 +442,8 @@ function renderRefrigerantCircuitVisual(kf, schema) {
             <circle class="hz-plant__part" cx="460" cy="340" r="14"/>
             <path class="hz-plant__mark" d="${defrost ? 'M452,329 L472,341 M468,329 L448,341' : 'M452,329 Q452,340 447,340 M468,329 Q468,340 473,340'}"/>
         </g>
-        <text class="hz-plant__caption" x="460" y="372" text-anchor="middle">4-Wege-Ventil</text>
-        ${defrost ? '<text class="hz-plant__note is-on" x="460" y="390" text-anchor="middle">Abtauen</text>' : ''}
+        ${caption(460, '4-Wege-Ventil')}
+        ${defrost ? '<text class="hz-plant__note is-on" x="460" y="406" text-anchor="middle">Abtauen</text>' : ''}
 
         <text class="hz-plant__caption" x="500" y="236">Verdichter</text>
         ${speed !== null ? spot(500, 236, '', join(amount(speed, 'U/min', 0), speedShare !== null ? amount(speedShare, '%', 0) : null), {
@@ -459,7 +459,7 @@ function renderRefrigerantCircuitVisual(kf, schema) {
         ${v.suction !== null && (v.suctionLine !== null || (v.suctionPressure !== null && v.suctionLinePressure !== null))
             ? spot(330, 372, 'Sauggasleitung', join(amount(v.suctionLine, '°C'), v.suctionPressure !== null ? amount(v.suctionLinePressure, 'bar', 2) : null), { align: 'middle', title: 'Sauggasleitung: Temperatur und Druck' }) : ''}
         ${v.hotGas !== null ? spot(600, 372, 'Heißgasleitung', amount(v.hotGasLine, '°C'), { align: 'middle', title: 'Heißgastemperatur in der Leitung' }) : ''}
-        ${kf.evaporatorBaseHeater?.value === true ? `<text class="hz-plant__note is-on" x="220" y="406" text-anchor="middle">Wannenheizung an</text>` : ''}
+        ${kf.evaporatorBaseHeater?.value === true ? `<text class="hz-plant__note is-on" x="200" y="406">Wannenheizung an</text>` : ''}
 
         ${spot(730, 66, 'Flüssig', amount(v.liquid ?? v.liquidLine, '°C'), { align: 'end', title: 'Flüssigkeitstemperatur nach dem Verflüssiger' })}
         ${v.liquid !== null ? spot(730, 122, 'Flüssiggas', amount(v.liquidLine, '°C'), { align: 'end', title: 'Flüssiggastemperatur' }) : ''}
