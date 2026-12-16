@@ -71,9 +71,10 @@
         holiday: 'Urlaub',
         screedDrying: 'Estrichtrocknung',
         eco: 'Eco',
-        balanced: 'Ausgewogen',
-        efficient: 'Effizient',
-        efficientWithMinComfort: 'Effizient mit Mindestkomfort',
+        // Hot water modes, named as in the choice on the Warmwasser page
+        balanced: 'Balanced',
+        efficient: 'Eco',
+        efficientWithMinComfort: 'Komfort',
         frostprotection: 'Frostschutz',
         summerEco: 'Sommer Eco',
         fixed: 'Festwert',
