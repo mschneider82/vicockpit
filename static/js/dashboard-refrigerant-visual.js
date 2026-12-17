@@ -456,7 +456,7 @@ function renderRefrigerantCircuitVisual(kf, schema) {
             : spot(254, 140, 'Verdampfung', amount(v.evaporation, '°C'), { title: 'Verdampfungstemperatur (Flüssigkeit im Verdampfer)' })}
         ${spot(254, 232, 'Überhitzung', amount(v.overheat, 'K'), { title: 'Überhitzung am Verdampferaustritt' })}
         ${spot(726, 226, 'Wärme', amount(thermalKW, 'kW', 2), { align: 'end', series: 'thermal_power', title: 'Thermische Leistung, berechnet' })}
-        ${spot(726, thermalKW === null ? 226 : 264, 'Strom', electricW === null ? null : (electricW < 1000 ? amount(electricW, 'W', 0) : amount(electricW / 1000, 'kW', 2)), {
+        ${spot(726, thermalKW === null ? 226 : 264, 'el. Leistung', electricW === null ? null : (electricW < 1000 ? amount(electricW, 'W', 0) : amount(electricW / 1000, 'kW', 2)), {
             align: 'end', series: 'compressor_power', title: 'Elektrische Leistung Verdichter' + (correctionFactor !== 1 ? `, korrigiert mit Faktor ${fmt(correctionFactor, 2)}` : '') })}
         ${spot(726, 302, 'COP', cop === null ? null : amount(cop, '', 2), {
             align: 'end', series: 'cop', title: 'Momentane Arbeitszahl (COP): Wärme geteilt durch Strom' + (correctionFactor !== 1 ? `, Strom korrigiert mit Faktor ${fmt(correctionFactor, 2)}` : '') })}`;
