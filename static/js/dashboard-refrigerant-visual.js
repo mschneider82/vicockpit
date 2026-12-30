@@ -79,7 +79,8 @@ function summarizePlantPartner(features, device) {
         burner: true,
         burnerActive: burnerActive === true,
         modulation: typeof modulation === 'number' ? modulation : null,
-        supply: prop('heating.boiler.sensors.temperature.commonSupply', 'value') ?? prop('heating.boiler.temperature.current', 'value'),
+        supply: prop('heating.boiler.sensors.temperature.commonSupply', 'value')
+            ?? prop('heating.boiler.sensors.temperature.main', 'value') ?? prop('heating.boiler.temperature.current', 'value'),
         starts: prop('heating.burners.0.statistics', 'starts'),
         hours: prop('heating.burners.0.statistics', 'hours'),
         bufferSize: prop('heating.configuration.bufferCylinderSize', 'value'),

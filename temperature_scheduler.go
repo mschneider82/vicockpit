@@ -533,11 +533,17 @@ func extractFeatureIntoSnapshot(feature Feature, snapshot *TemperatureSnapshot, 
 			snapshot.DHWCylinderMiddleTemp = getFloatValue(feature.Properties)
 		}
 
-	// dashboard: boilerTemp: find(['heating.boiler.sensors.temperature.commonSupply', 'heating.boiler.temperature.current', 'heating.boiler.temperature']),
+	// dashboard: boilerTemp: find(['heating.boiler.sensors.temperature.commonSupply', 'heating.boiler.sensors.temperature.main', 'heating.boiler.temperature.current', 'heating.boiler.temperature']),
 	case "heating.boiler.sensors.temperature.commonSupply":
 		if v := getFloatValue(feature.Properties); v != nil {
 			snapshot.BoilerTemp = v
 			fallbacks.commonSupply = true
+		}
+	// Measured boiler temperature of Vitotronic boilers; heating.boiler.temperature can stay at 0 there (#342).
+	// Replaces the fallbacks below in any order of the features, never the common supply
+	case "heating.boiler.sensors.temperature.main":
+		if v := getFloatValue(feature.Properties); v != nil && !fallbacks.commonSupply {
+			snapshot.BoilerTemp = v
 		}
 	// Fallbacks
 	case "heating.boiler.temperature.current":

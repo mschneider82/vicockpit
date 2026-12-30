@@ -371,6 +371,10 @@
                 return null;
             };
 
+            // First feature with a number: a sensor that only reports "notConnected" does not hide the next one (#342)
+            const findNumber = (names) => names.map((name) => find(name))
+                .find((feature) => feature && typeof feature.value === 'number') || null;
+
             // Special find for nested properties (e.g., heating.curve has slope and shift as properties)
             const findNested = (featureName, propertyName) => {
                 for (const category of [features.temperatures, features.dhw, features.circuits,
@@ -410,7 +414,7 @@
  // not an API Data Point               secondaryReturnTemp: find(['heating.secondaryCircuit.sensors.temperature.return', 'heating.sensors.temperature.return']),
                 bufferTemp: find(['heating.buffer.sensors.temperature.main', 'heating.bufferCylinder.sensors.temperature.main']),
                 bufferTempTop: find(['heating.buffer.sensors.temperature.top', 'heating.bufferCylinder.sensors.temperature.top']),
-                boilerTemp: find(window.ViCockpit.POWER_FEATURES.boilerTemp),
+                boilerTemp: findNumber(window.ViCockpit.POWER_FEATURES.boilerTemp),
                 commonSupplyTemp: find(window.ViCockpit.POWER_FEATURES.commonSupplyTemp),
                 roomTemp: find(['heating.circuits.0.sensors.temperature.room']),
                 circuitTemp: find(['heating.circuits.0.temperature']),

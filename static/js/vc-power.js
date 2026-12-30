@@ -9,7 +9,8 @@
         supplyTemp: ['heating.circuits.0.sensors.temperature.supply'],                    // Vorlauf zum Heizkreis (IDU)
         secondarySupplyTemp: ['heating.secondaryCircuit.sensors.temperature.supply'],     // Vorlauf von der ODU zur IDU
         returnTemp: ['heating.sensors.temperature.return'],                               // Rücklauf IDU = Zulauf Wärmetauscher ODU
-        boilerTemp: ['heating.boiler.sensors.temperature.commonSupply', 'heating.boiler.temperature.current', 'heating.boiler.temperature'],
+        // Vitotronic boilers report the measured temperature as sensors.temperature.main, boiler.temperature can stay at 0 (#342)
+        boilerTemp: ['heating.boiler.sensors.temperature.commonSupply', 'heating.boiler.sensors.temperature.main', 'heating.boiler.temperature.current', 'heating.boiler.temperature'],
         commonSupplyTemp: ['heating.boiler.sensors.temperature.commonSupply'],                // gemeinsamer Vorlauf der Wärmeerzeuger
         secondaryHeatGeneratorStatus: ['heating.secondaryHeatGenerator.status'],           // Heizstab bzw. Gas beim Hybrid
         compressorPower: ['heating.inverters.0.sensors.power.output'],

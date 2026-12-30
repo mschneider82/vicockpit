@@ -292,6 +292,39 @@ func TestSnapshotSpreadCommonSupply(t *testing.T) {
 		{Feature: "heating.boiler.temperature", Properties: value(50.0)}, commonSupply(33.0)}, 3)
 }
 
+// TestBoilerTempSource: the measured boiler temperature counts before heating.boiler.temperature, which stays at
+// 0 on a Vitotronic 200 KO2B, and after the common supply, in any order of the features (#342)
+func TestBoilerTempSource(t *testing.T) {
+	feature := func(name string, v float64) Feature {
+		return Feature{Feature: name, Properties: map[string]any{"value": map[string]any{"type": "number", "value": v}}}
+	}
+	boiler := feature("heating.boiler.temperature", 0)
+	main := feature("heating.boiler.sensors.temperature.main", 44)
+	common := feature("heating.boiler.sensors.temperature.commonSupply", 40)
+	disconnected := Feature{Feature: "heating.boiler.sensors.temperature.main",
+		Properties: map[string]any{"status": map[string]any{"type": "string", "value": "notConnected"}}}
+	outside := feature("heating.sensors.temperature.outside", 5)
+	for _, tt := range []struct {
+		name string
+		list []Feature
+		want float64
+	}{
+		{"boiler first", []Feature{outside, boiler, main}, 44},
+		{"sensor first", []Feature{outside, main, boiler}, 44},
+		{"common supply last", []Feature{outside, boiler, main, common}, 40},
+		{"common supply first", []Feature{outside, common, main, boiler}, 40},
+		{"sensor not connected", []Feature{outside, feature("heating.boiler.temperature", 50), disconnected}, 50},
+	} {
+		s := extractTemperatureSnapshot(parseFeatures(tt.list, "inst", "gw", "0"), "inst", "gw", "0", &Account{ID: "a", Name: "A"})
+		if s == nil || s.BoilerTemp == nil {
+			t.Fatalf("%s: no boiler temperature", tt.name)
+		}
+		if *s.BoilerTemp != tt.want {
+			t.Errorf("%s: boiler temperature %v, want %v", tt.name, *s.BoilerTemp, tt.want)
+		}
+	}
+}
+
 // TestSpreadSupply: the supply of the spread by plant type and state, never by which sensor is warmer (#329)
 func TestSpreadSupply(t *testing.T) {
 	f := func(v float64) *float64 { return &v }

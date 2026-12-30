@@ -349,6 +349,7 @@
             'heating.sensors.temperature.return': 'return_temp',
             'heating.secondaryCircuit.sensors.temperature.supply': 'hp_secondary_circuit_supply_temp',
             'heating.boiler.sensors.temperature.commonSupply': 'boiler_temp',
+            'heating.boiler.sensors.temperature.main': 'boiler_temp',
             'heating.buffer.sensors.temperature.main': 'buffer_temp',
             'heating.bufferCylinder.sensors.temperature.main': 'buffer_temp',
             'heating.dhw.sensors.temperature.hotWaterStorage': 'dhw_temp',
@@ -454,6 +455,7 @@
                 base + '.sensors.temperature.supply',
                 'heating.secondaryCircuit.sensors.temperature.supply',
                 'heating.boiler.sensors.temperature.commonSupply',
+                'heating.boiler.sensors.temperature.main',
             ]), circuitName ? String(circuitName.value) : null),
             measured(house, history, 'Rücklauf', locate(entries, 'heating.sensors.temperature.return')),
         ];
